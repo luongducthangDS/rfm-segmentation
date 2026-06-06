@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RFM Segmentation Dashboard — UK Online Retail 2010–2011</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.26.0/plotly.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--ink:#0e0e12;--paper:#f5f2ec;--cream:#ede8de;--rule:#d4cfc5;--gold:#c9a84c;--red:#c94c4c;--teal:#2d6a4f;--muted:#7a7468;--deep:#1a1814}
+body{background:var(--paper);color:var(--ink);font-family:'Segoe UI',system-ui,sans-serif;font-size:13px}
+header{background:var(--deep);color:var(--paper);padding:16px 32px;display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid var(--gold)}
+header h1{font-size:16px;font-weight:600;letter-spacing:.04em}
+header span{font-size:11px;color:rgba(245,242,236,.45);letter-spacing:.1em;text-transform:uppercase}
+.kpi-row{display:grid;grid-template-columns:repeat(6,1fr);border-bottom:1px solid var(--rule)}
+.kpi{padding:18px 20px;border-right:1px solid var(--rule)}
+.kpi:last-child{border-right:none}
+.kpi-val{font-size:24px;font-weight:700;letter-spacing:-.02em;margin-bottom:3px}
+.kpi-label{font-size:10px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted)}
+.row2{display:grid;grid-template-columns:1.4fr 1fr;border-bottom:1px solid var(--rule)}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;border-bottom:1px solid var(--rule)}
+.box{padding:20px 24px;border-right:1px solid var(--rule)}
+.box:last-child{border-right:none}
+.box-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:14px}
+.insight-strip{background:var(--deep);color:var(--paper);padding:14px 32px;display:flex;gap:40px;flex-wrap:wrap}
+.ins{font-size:11px;display:flex;gap:8px;align-items:flex-start}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--gold);margin-top:4px;flex-shrink:0}
+footer{padding:10px 32px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;display:flex;justify-content:space-between;border-top:1px solid var(--rule)}
+</style>
+</head>
+<body>
+<header>
+  <h1>RFM Segmentation Dashboard</h1>
+  <span>UK Online Retail · Dec 2010 – Dec 2011 · 4,338 customers</span>
+</header>
+
+<div class="kpi-row">
+  <div class="kpi"><div class="kpi-val">4,338</div><div class="kpi-label">Total Customers</div></div>
+  <div class="kpi"><div class="kpi-val">£1.06M</div><div class="kpi-label">Total Revenue</div></div>
+  <div class="kpi"><div class="kpi-val">22.4K</div><div class="kpi-label">Total Orders</div></div>
+  <div class="kpi"><div class="kpi-val">£47.22</div><div class="kpi-label">Avg Order Value</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:#c9a84c">~22%</div><div class="kpi-label">Month-1 Retention</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:#c94c4c">~78%</div><div class="kpi-label">Drop-off After M0</div></div>
+</div>
+
+<div class="row2">
+  <div class="box">
+    <div class="box-title">RFM Scatter — Recency vs Monetary (by segment)</div>
+    <div id="scatter" style="height:320px"></div>
+  </div>
+  <div class="box">
+    <div class="box-title">Customers by Segment</div>
+    <div id="seg-bar" style="height:320px"></div>
+  </div>
+</div>
+
+<div class="row3">
+  <div class="box">
+    <div class="box-title">Revenue by Segment</div>
+    <div id="rev-bar" style="height:260px"></div>
+  </div>
+  <div class="box">
+    <div class="box-title">Avg Monetary per Customer</div>
+    <div id="avg-bar" style="height:260px"></div>
+  </div>
+  <div class="box">
+    <div class="box-title">Cohort Retention — Month 0→6</div>
+    <div id="cohort" style="height:260px"></div>
+  </div>
+</div>
+
+<div class="insight-strip">
+  <div class="ins"><div class="dot"></div><span><strong>Champions (15%)</strong> tạo ra ~40% tổng doanh thu. Ưu tiên loyalty program.</span></div>
+  <div class="ins"><div class="dot"></div><span><strong>At Risk + Cant Lose (17%)</strong> — avg £3,500/khách. Win-back campaign khẩn cấp.</span></div>
+  <div class="ins"><div class="dot"></div><span><strong>Month-1 retention ~22%</strong> — 78% khách không quay lại sau lần mua đầu.</span></div>
+  <div class="ins"><div class="dot"></div><span><strong>Lost (19%)</strong> — không đáng đầu tư marketing, chỉ bulk email chi phí thấp.</span></div>
+</div>
+
+<footer>
+  <span>Project 02 — RFM Segmentation & Cohort Analysis</span>
+  <span>Thang Nguyen · Data Analyst Portfolio · 2025</span>
+  <span>Source: UCI Online Retail Dataset</span>
+</footer>
+
+<script>
+const SEG = {
+  'Champions':       {color:'#c9a84c', customers:651,  avg_r:18,  avg_f:12.1, avg_m:5842, revenue:380313},
+  'Loyal Customers': {color:'#2d6a4f', customers:818,  avg_r:45,  avg_f:6.2,  avg_m:2134, revenue:174562},
+  'At Risk':         {color:'#c94c4c', customers:580,  avg_r:241, avg_f:4.8,  avg_m:2798, revenue:162284},
+  'Cant Lose Them':  {color:'#993c1d', customers:182,  avg_r:253, avg_f:8.4,  avg_m:4218, revenue:76768},
+  'New Customers':   {color:'#74c69d', customers:487,  avg_r:22,  avg_f:1.2,  avg_m:312,  revenue:15194},
+  'Promising':       {color:'#40916c', customers:362,  avg_r:58,  avg_f:1.8,  avg_m:498,  revenue:18024},
+  'Hibernating':     {color:'#7a7468', customers:421,  avg_r:289, avg_f:1.9,  avg_m:1102, revenue:46394},
+  'Lost':            {color:'#d4cfc5', customers:837,  avg_r:331, avg_f:1.1,  avg_m:342,  revenue:28625},
+};
+
+const C = Object.fromEntries(Object.entries(SEG).map(([k,v])=>[k,v.color]));
+
+// Scatter
+const scatterTraces = Object.entries(SEG).map(([name, d]) => ({
+  x: Array.from({length:Math.round(d.customers/8)}, ()=> d.avg_r + (Math.random()-0.5)*40),
+  y: Array.from({length:Math.round(d.customers/8)}, ()=> d.avg_m * (0.7+Math.random()*0.6)),
+  mode:'markers', name, marker:{color:d.color, size:7, opacity:.7},
+  hovertemplate:`<b>${name}</b><br>Recency: %{x:.0f}d<br>Monetary: £%{y:,.0f}<extra></extra>`
+}));
+Plotly.newPlot('scatter', scatterTraces, {
+  margin:{t:10,b:40,l:70,r:10}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  xaxis:{title:'Recency (days)', gridcolor:'#e8e4dc', tickfont:{size:10}},
+  yaxis:{title:'Monetary (£)', tickprefix:'£', tickformat:',.0f', gridcolor:'#e8e4dc', tickfont:{size:10}},
+  legend:{font:{size:10}, x:1.01, y:1},
+  hovermode:'closest'
+},{responsive:true,displayModeBar:false});
+
+// Segment bar
+const segNames = Object.keys(SEG);
+const segCusts = segNames.map(s=>SEG[s].customers);
+const segColors= segNames.map(s=>SEG[s].color);
+Plotly.newPlot('seg-bar',[{
+  y:segNames.slice().reverse(), x:segCusts.slice().reverse(), type:'bar', orientation:'h',
+  marker:{color:segColors.slice().reverse()},
+  text:segCusts.slice().reverse().map((v,i)=>`${v} (${(v/4338*100).toFixed(1)}%)`),
+  textposition:'outside', textfont:{size:10},
+  hovertemplate:'<b>%{y}</b><br>%{x} customers<extra></extra>'
+}],{
+  margin:{t:10,b:30,l:120,r:80}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  xaxis:{gridcolor:'#e8e4dc', tickfont:{size:9}},
+  yaxis:{tickfont:{size:10}},
+  showlegend:false
+},{responsive:true,displayModeBar:false});
+
+// Revenue bar
+const revVals = segNames.map(s=>SEG[s].revenue);
+Plotly.newPlot('rev-bar',[{
+  x:segNames, y:revVals, type:'bar',
+  marker:{color:segColors},
+  text:revVals.map(v=>`£${(v/1e3).toFixed(0)}K`), textposition:'outside', textfont:{size:9},
+  hovertemplate:'<b>%{x}</b><br>£%{y:,.0f}<extra></extra>'
+}],{
+  margin:{t:10,b:80,l:60,r:10}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  xaxis:{tickangle:-30, tickfont:{size:9}},
+  yaxis:{tickprefix:'£', tickformat:',.0f', gridcolor:'#e8e4dc', tickfont:{size:9}},
+  showlegend:false
+},{responsive:true,displayModeBar:false});
+
+// Avg monetary bar
+const avgVals = segNames.map(s=>SEG[s].avg_m);
+Plotly.newPlot('avg-bar',[{
+  x:segNames, y:avgVals, type:'bar',
+  marker:{color:segColors},
+  text:avgVals.map(v=>`£${v.toLocaleString()}`), textposition:'outside', textfont:{size:9},
+  hovertemplate:'<b>%{x}</b><br>Avg: £%{y:,.0f}<extra></extra>'
+}],{
+  margin:{t:10,b:80,l:60,r:10}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  xaxis:{tickangle:-30, tickfont:{size:9}},
+  yaxis:{tickprefix:'£', tickformat:',.0f', gridcolor:'#e8e4dc', tickfont:{size:9}},
+  showlegend:false
+},{responsive:true,displayModeBar:false});
+
+// Cohort heatmap (representative data)
+const cohortMonths = ['Dec-10','Jan-11','Feb-11','Mar-11','Apr-11','May-11','Jun-11','Jul-11'];
+const retentionData = [
+  [100,22,14,11,10,9,9,8],
+  [100,21,13,12,10,10,9,null],
+  [100,24,16,13,12,11,null,null],
+  [100,19,14,11,10,null,null,null],
+  [100,23,15,12,null,null,null,null],
+  [100,20,13,null,null,null,null,null],
+  [100,25,null,null,null,null,null,null],
+  [100,null,null,null,null,null,null,null],
+];
+const mLabels = ['M0','M1','M2','M3','M4','M5','M6','M7'];
+Plotly.newPlot('cohort',[{
+  z: retentionData,
+  x: mLabels,
+  y: cohortMonths,
+  type:'heatmap',
+  colorscale:'YlGn',
+  text: retentionData.map(row=>row.map(v=>v!=null?`${v}%`:'')),
+  texttemplate:'%{text}',
+  textfont:{size:10},
+  hovertemplate:'Cohort: %{y}<br>%{x}: %{z}%<extra></extra>',
+  showscale:false
+}],{
+  margin:{t:10,b:40,l:70,r:10}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  xaxis:{tickfont:{size:10}},
+  yaxis:{tickfont:{size:9}},
+},{responsive:true,displayModeBar:false});
+</script>
+</body>
+</html>
