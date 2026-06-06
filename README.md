@@ -4,7 +4,7 @@
 > **Stack:** Python · pandas · matplotlib · seaborn · SQL (DuckDB)  
 > **Dataset:** 541,909 transactions · 4,338 khách hàng · 37 quốc gia · 1 năm
 
-**[🔗 Live Dashboard](#)** · **[📁 GitHub Repo](#)**
+**[🔗 Live Dashboard](https://luongducthangds.github.io/rfm-segmentation/dashboard.html)** · **[📁 GitHub Repo](https://github.com/luongducthangDS/rfm-segmentation)**
 
 ---
 
