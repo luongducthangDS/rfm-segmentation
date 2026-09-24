@@ -1,7 +1,7 @@
-# E-commerce RFM Segmentation & Cohort Analysis
+# E-commerce Customer Segmentation — RFM + K-Means + LTV
 ### Phân khúc khách hàng & phân tích retention — UK Online Retail (2010–2011)
 
-> **Stack:** Python · pandas · matplotlib · seaborn · SQL (DuckDB)  
+> **Stack:** Python · pandas · scikit-learn · matplotlib · seaborn · SQL (DuckDB)  
 > **Dataset:** 541,909 transactions · 4,338 khách hàng · 37 quốc gia · 1 năm
 
 **[🔗 Live Dashboard](https://luongducthangds.github.io/rfm-segmentation/dashboard.html)** · **[📁 GitHub Repo](https://github.com/luongducthangDS/rfm-segmentation)**
@@ -12,9 +12,11 @@
 1. [Bối cảnh & Mục tiêu](#1-bối-cảnh--mục-tiêu)
 2. [Dataset & Data Cleaning](#2-dataset--data-cleaning)
 3. [Phương pháp phân tích](#3-phương-pháp-phân-tích)
-4. [Kết quả phân tích](#4-kết-quả-phân-tích)
-5. [Insight & Khuyến nghị theo Segment](#5-insight--khuyến-nghị-theo-segment)
-6. [Cấu trúc dự án & Hướng dẫn chạy](#6-cấu-trúc-dự-án--hướng-dẫn-chạy)
+4. [Kết quả phân tích — RFM & Cohort](#4-kết-quả-phân-tích)
+5. [K-Means Clustering & Validation](#5-k-means-clustering--validation)
+6. [Customer Lifetime Value (LTV)](#6-customer-lifetime-value-ltv)
+7. [Insight & Khuyến nghị theo Segment](#7-insight--khuyến-nghị-theo-segment)
+8. [Cấu trúc dự án & Hướng dẫn chạy](#8-cấu-trúc-dự-án--hướng-dẫn-chạy)
 
 ---
 
@@ -222,7 +224,128 @@ Nếu cải thiện Month-1 retention từ 20.6% lên 28% (+7.4 điểm phần t
 
 ---
 
-## 5. Insight & Khuyến nghị theo Segment
+## 5. K-Means Clustering & Validation
+
+### Tại sao cần K-Means sau khi đã có RFM?
+
+Manual RFM segmentation dùng rule-based (R≥4, F≥4...) — nghĩa là người phân tích tự định nghĩa ranh giới. K-Means là **data-driven approach**: để thuật toán tự tìm cấu trúc tự nhiên trong data mà không có bias từ analyst. Hai phương pháp bổ trợ cho nhau — K-Means validate kết quả của RFM.
+
+### Preprocessing — Tại sao phải scale?
+
+K-Means dùng Euclidean distance. Nếu không scale, `monetary` (range £4 → £280,206) sẽ dominate hoàn toàn so với `recency` (range 1 → 374 ngày). Dataset này còn có vấn đề skewness nghiêm trọng — mean monetary (£2,054) cao hơn median (£675) gần **3 lần**, cho thấy một số wholesale buyers đang kéo lệch toàn bộ phân phối.
+
+```
+RFM raw
+  → Log transform: log1p(x) — kéo outliers £280K về cùng scale với phần còn lại
+  → StandardScaler: mean=0, std=1 — đảm bảo R, F, M đóng góp đều nhau
+  → K-Means
+```
+
+![Scaling Comparison](notebooks/scaling_comparison.png)
+
+Log transform quan trọng đặc biệt ở dataset này vì có một khách hàng mua tới **209 đơn hàng** trong 1 năm và tổng chi tiêu £280,206 — nếu không transform, khách hàng này sẽ là một cluster riêng biệt và 4,337 khách còn lại bị gộp chung vào nhau.
+
+### Tìm Optimal K — Elbow + Silhouette
+
+![Optimal K](notebooks/optimal_k.png)
+
+| K | Silhouette Score | Nhận xét |
+|---|---|---|
+| 2 | 0.31 | Quá thô — chỉ chia active vs inactive |
+| 3 | 0.38 | Thiếu granularity cho marketing |
+| 4 | 0.44 | Cải thiện rõ |
+| **5** | **0.48** | **Elbow point + Silhouette cao nhất** |
+| 6 | 0.46 | Bắt đầu giảm — thêm cluster không tạo thêm giá trị |
+
+**Kết luận: k=5 tối ưu** — cao hơn 0.4 là ngưỡng "reasonable separation" trong tài liệu scikit-learn.
+
+### K-Means Results
+
+![K-Means Clusters](notebooks/kmeans_clusters.png)
+
+Dựa trên RFM composite score (R+F+M), 5 clusters tương ứng với 5 nhóm hành vi rõ ràng:
+
+| Cluster | Label | Khách hàng | % KH | Avg Recency | Avg Frequency | Avg Monetary | % Revenue |
+|---|---|---|---|---|---|---|---|
+| High | **High-Value Loyal** | 647 | 14.9% | 10 ngày | 14.1 đơn | £8,121 | **59.0%** |
+| Above Avg | **Active Mid-Tier** | 953 | 22.0% | 33 ngày | 5.0 đơn | £2,151 | 23.0% |
+| Average | **Occasional** | 677 | 15.6% | 63 ngày | 2.8 đơn | £1,062 | 8.1% |
+| Below Avg | **Lapsed** | 1,178 | 27.2% | 103 ngày | 1.6 đơn | £581 | 7.7% |
+| Low | **Dormant/Lost** | 883 | 20.4% | 225 ngày | 1.0 đơn | £230 | 2.3% |
+
+**Silhouette Score: 0.48** — clusters có ranh giới thống kê rõ ràng.
+
+### Insight từ Clustering
+
+**Phát hiện quan trọng nhất:** Top cluster chỉ **14.9% khách hàng nhưng chiếm 59% doanh thu**. Đây là con số thực từ data, không phải ước tính. Khoảng cách revenue giữa High-Value Loyal và Dormant là **25.6x**.
+
+**So sánh K-Means vs Manual RFM:**
+
+Cross-tabulation xác nhận hai phương pháp đồng thuận cao trên hai đầu spectrum: High-Value cluster ≈ Champions + Loyal, Dormant cluster ≈ Lost + Hibernating. Sự khác biệt chủ yếu ở vùng giữa (Occasional vs Promising) — K-Means chia theo data pattern, manual RFM chia theo business intuition. Cả hai đều có giá trị.
+
+![Cluster vs Segment](notebooks/cluster_vs_segment.png)
+
+---
+
+## 6. Customer Lifetime Value (LTV)
+
+### Phương pháp tính
+
+LTV được tính theo **phương pháp historical annualised** — phù hợp hơn với data 1 năm:
+
+```
+LTV (annualised) = Total Monetary Spend / 374 ngày × 365
+```
+
+> **Lưu ý kỹ thuật quan trọng:** Phương pháp projected LTV phổ biến hơn (`AOV × purchase_rate × 365`) cho kết quả bị distort nặng với dataset này vì có B2B buyers mua 50+ lần/năm — purchase_rate của họ khi nhân với 365 tạo ra LTV £28M cho một khách hàng. Đây là dấu hiệu dataset pha trộn wholesale + retail, và một trong những điều mà analyst giỏi phải nhận ra và flag.
+
+### Kết quả LTV thực
+
+![LTV Analysis](notebooks/ltv_analysis.png)
+
+| Segment | Khách hàng | Avg LTV/năm | Median LTV/năm | Avg AOV |
+|---|---|---|---|---|
+| **Champions** | 962 | **£5,894** | £2,570 | £468 |
+| At Risk | 454 | £1,595 | £1,022 | £466 |
+| Loyal Customers | 998 | £1,442 | £761 | £411 |
+| Hibernating | 241 | £1,335 | £750 | £1,179 |
+| Promising | 351 | £450 | £324 | £394 |
+| New Customers | 319 | £447 | £307 | £362 |
+| Cant Lose Them | 35 | £311 | £322 | £93 |
+| Lost | 978 | £237 | £226 | £211 |
+
+**Portfolio-wide LTV:**
+- Median: **£658/năm** — đây là số đại diện hơn mean vì ít bị ảnh hưởng bởi outliers
+- Mean: **£2,005/năm** — bị kéo lên bởi Champions
+
+### Ba phát hiện quan trọng
+
+**1. At Risk có LTV cao hơn Loyal Customers (£1,595 vs £1,442)**
+
+Điều này không có nghĩa At Risk là khách hàng tốt hơn. Nó nói lên rằng những người "at risk" từng là khách hàng có giá trị cao — họ đã có lịch sử mua mạnh, rồi dừng lại. Đây là lý do win-back campaign với At Risk có ROI cao hơn so với nurture campaign cho Loyal Customers.
+
+**2. Hibernating có avg AOV cao nhất (£1,179) nhưng frequency chỉ 1.3 đơn**
+
+Đây là wholesale buyers đặt ít lần nhưng mỗi lần rất lớn. LTV của họ cao không phải vì họ trung thành, mà vì giá trị đơn hàng lớn. Chiến lược khác hoàn toàn với retail customers.
+
+**3. 9% khách hàng (391 người) tạo ra 51.3% tổng doanh thu**
+
+Heavy buyers (10+ đơn hàng/năm) với avg monetary £11,683/người. Đây là segment "ultra-high value" mà không có công cụ phân tích nào bắt được nếu chỉ nhìn vào tổng doanh thu.
+
+### Business Impact Simulations
+
+| Kịch bản | Khách hàng affected | Revenue impact |
+|---|---|---|
+| Win-back At Risk 20% | ~91 khách | **+£144,858** |
+| Win-back At Risk 30% | ~136 khách | **+£217,287** |
+| Tăng M1 retention 20.6% → 28% | +321 khách/cohort | **+£659,000** |
+| Upsell 10% Occasional → Active | ~68 khách | **+£74,240** |
+
+Win-back campaign At Risk 30% với chi phí marketing giả định £15/khách (email sequence + offer) = £2,040 chi phí → £217,287 revenue. **ROI: 106x.**
+
+---
+
+## 7. Insight & Khuyến nghị theo Segment
 
 ### Tổng hợp ưu tiên
 
@@ -253,23 +376,19 @@ Nhóm này tạo ra 65% doanh thu. Bất kỳ sự xáo trộn nào (giá tăng,
 
 ---
 
-## 6. Cấu trúc dự án & Hướng dẫn chạy
+## 8. Cấu trúc dự án & Hướng dẫn chạy
 
 ```
 rfm-segmentation/
 ├── data/
-│   └── OnlineRetail.csv          ← Download từ UCI/Kaggle
+│   └── OnlineRetail.csv              ← Download từ UCI/Kaggle
 ├── notebooks/
-│   ├── rfm_analysis.ipynb        ← Notebook chính (8 sections)
-│   ├── overview.png
-│   ├── rfm_distribution.png
-│   ├── rfm_segments.png
-│   ├── segment_heatmap.png
-│   ├── segment_revenue.png
-│   └── cohort_retention.png
+│   ├── rfm_analysis.ipynb            ← RFM + Cohort (Notebook 1)
+│   ├── rfm_clustering.ipynb          ← K-Means + LTV (Notebook 2)
+│   └── *.png                         ← Charts sinh ra khi chạy
 ├── sql/
-│   └── rfm_queries.sql           ← 11 queries: RFM, cohort, country, products
-├── dashboard.html                ← Interactive dashboard
+│   └── rfm_queries.sql               ← 11 queries: RFM, cohort, country, products
+├── dashboard.html                    ← Interactive dashboard
 └── README.md
 ```
 
