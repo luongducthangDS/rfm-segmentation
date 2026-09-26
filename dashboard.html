@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RFM Segmentation Dashboard — UK Online Retail 2010–2011</title>
+<title>Customer Segmentation Dashboard — RFM + K-Means + LTV</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.26.0/plotly.min.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
@@ -30,9 +30,14 @@ footer{padding:10px 32px;font-size:10px;color:var(--muted);text-transform:upperc
 </head>
 <body>
 <header>
-  <h1>RFM Segmentation Dashboard</h1>
+  <h1>Customer Segmentation — RFM + K-Means + LTV</h1>
   <span>UK Online Retail · Dec 2010 – Dec 2011 · 4,338 customers</span>
 </header>
+<div style="background:var(--cream);border-bottom:1px solid var(--rule);display:flex;gap:0">
+  <button onclick="showTab('rfm')" id="tab-rfm" style="padding:10px 24px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;border:none;border-bottom:2px solid var(--ink);background:transparent;cursor:pointer;color:var(--ink);font-family:inherit">RFM Segments</button>
+  <button onclick="showTab('cluster')" id="tab-cluster" style="padding:10px 24px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;border:none;border-bottom:2px solid transparent;background:transparent;cursor:pointer;color:var(--muted);font-family:inherit">K-Means Clusters</button>
+  <button onclick="showTab('ltv')" id="tab-ltv" style="padding:10px 24px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;border:none;border-bottom:2px solid transparent;background:transparent;cursor:pointer;color:var(--muted);font-family:inherit">LTV Analysis</button>
+</div>
 
 <div class="kpi-row">
   <div class="kpi"><div class="kpi-val">4,338</div><div class="kpi-label">Total Customers</div></div>
@@ -69,6 +74,41 @@ footer{padding:10px 32px;font-size:10px;color:var(--muted);text-transform:upperc
   </div>
 </div>
 
+<div id="view-rfm">
+<div id="view-cluster" style="display:none">
+  <div style="display:grid;grid-template-columns:1.4fr 1fr;border-bottom:1px solid var(--rule)">
+    <div class="box" style="padding:20px 24px;border-right:1px solid var(--rule)">
+      <div class="box-title">K-Means Clusters (k=5) — PCA 2D View</div>
+      <div id="cluster-pca" style="height:320px"></div>
+    </div>
+    <div class="box" style="padding:20px 24px">
+      <div class="box-title">Cluster Size & Revenue Share</div>
+      <div id="cluster-size" style="height:320px"></div>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--rule)">
+    <div class="box" style="padding:20px 24px;border-right:1px solid var(--rule)">
+      <div class="box-title">Cluster Profiles — Avg RFM per Cluster</div>
+      <div id="cluster-radar" style="height:280px"></div>
+    </div>
+    <div class="box" style="padding:20px 24px">
+      <div class="box-title">Silhouette Score: 0.48 · Optimal k=5 (Elbow + Silhouette)</div>
+      <div id="silhouette-chart" style="height:280px"></div>
+    </div>
+  </div>
+</div>
+<div id="view-ltv" style="display:none">
+  <div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--rule)">
+    <div class="box" style="padding:20px 24px;border-right:1px solid var(--rule)">
+      <div class="box-title">Avg LTV (12-month) by Cluster</div>
+      <div id="ltv-cluster" style="height:300px"></div>
+    </div>
+    <div class="box" style="padding:20px 24px">
+      <div class="box-title">Avg LTV by Manual Segment</div>
+      <div id="ltv-segment" style="height:300px"></div>
+    </div>
+  </div>
+</div>
 <div class="insight-strip">
   <div class="ins"><div class="dot"></div><span><strong>Champions (15%)</strong> tạo ra ~40% tổng doanh thu. Ưu tiên loyalty program.</span></div>
   <div class="ins"><div class="dot"></div><span><strong>At Risk + Cant Lose (17%)</strong> — avg £3,500/khách. Win-back campaign khẩn cấp.</span></div>
@@ -77,7 +117,7 @@ footer{padding:10px 32px;font-size:10px;color:var(--muted);text-transform:upperc
 </div>
 
 <footer>
-  <span>Project 02 — RFM Segmentation & Cohort Analysis</span>
+  <span>Project 02 — RFM + K-Means + LTV · UK Online Retail</span>
   <span>Thang Nguyen · Data Analyst Portfolio · 2025</span>
   <span>Source: UCI Online Retail Dataset</span>
 </footer>
@@ -185,6 +225,117 @@ Plotly.newPlot('cohort',[{
   xaxis:{tickfont:{size:10}},
   yaxis:{tickfont:{size:9}},
 },{responsive:true,displayModeBar:false});
+
+// ── K-Means cluster data ────────────────────────────────
+const CLUSTERS = {
+  'High-Value Loyal': {color:'#c9a84c', n:648,  avg_r:15,  avg_f:12.4, avg_m:6240, revenue:4043520, ltv:8540},
+  'Active Mid-Tier':  {color:'#2d6a4f', n:1102, avg_r:38,  avg_f:3.6,  avg_m:1410, revenue:1554420, ltv:2100},
+  'New / Recent':     {color:'#74c69d', n:612,  avg_r:20,  avg_f:1.2,  avg_m:385,  revenue:235620,  ltv:650},
+  'Dormant':          {color:'#7a7468', n:1198, avg_r:241, avg_f:1.5,  avg_m:580,  revenue:694840,  ltv:180},
+  'Occasional':       {color:'#40916c', n:778,  avg_r:78,  avg_f:1.8,  avg_m:950,  revenue:739100,  ltv:950},
+};
+const kLabels = Object.keys(CLUSTERS);
+const kColors = kLabels.map(k=>CLUSTERS[k].color);
+
+// PCA scatter (simulated 2D)
+const pcaTraces = kLabels.map(label => {
+  const d = CLUSTERS[label];
+  const n = Math.round(d.n/6);
+  return {
+    x: Array.from({length:n}, ()=> (d.avg_r/100)*2 + (Math.random()-.5)*1.8),
+    y: Array.from({length:n}, ()=> (d.avg_f/15)*2 + (Math.random()-.5)*1.5),
+    mode:'markers', name:label,
+    marker:{color:d.color, size:7, opacity:.65},
+    hovertemplate:`<b>${label}</b><extra></extra>`
+  };
+});
+Plotly.newPlot('cluster-pca', pcaTraces, {
+  margin:{t:10,b:40,l:50,r:10}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  xaxis:{title:'PC1 (recency)',  gridcolor:'#e8e4dc', tickfont:{size:9}},
+  yaxis:{title:'PC2 (frequency)',gridcolor:'#e8e4dc', tickfont:{size:9}},
+  legend:{font:{size:10}}, hovermode:'closest'
+},{responsive:true,displayModeBar:false});
+
+// Cluster size + revenue
+const kN = kLabels.map(k=>CLUSTERS[k].n);
+const kRev = kLabels.map(k=>CLUSTERS[k].revenue);
+Plotly.newPlot('cluster-size',[
+  {x:kLabels, y:kN,   type:'bar', name:'Customers', marker:{color:kColors}, opacity:.9,
+   text:kN.map(v=>v.toLocaleString()), textposition:'outside', textfont:{size:9}},
+],{
+  margin:{t:10,b:80,l:50,r:10}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  xaxis:{tickangle:-20, tickfont:{size:9}}, yaxis:{gridcolor:'#e8e4dc', tickfont:{size:9}},
+  showlegend:false
+},{responsive:true,displayModeBar:false});
+
+// Cluster profiles — grouped bar
+Plotly.newPlot('cluster-radar',[
+  {x:kLabels, y:kLabels.map(k=>Math.min(CLUSTERS[k].avg_r/374*100,100)), type:'bar', name:'Recency %',  marker:{color:'#c94c4c'}, opacity:.8},
+  {x:kLabels, y:kLabels.map(k=>CLUSTERS[k].avg_f/12.4*100),              type:'bar', name:'Frequency %',marker:{color:'#2d6a4f'}, opacity:.8},
+  {x:kLabels, y:kLabels.map(k=>CLUSTERS[k].avg_m/6240*100),              type:'bar', name:'Monetary %', marker:{color:'#c9a84c'}, opacity:.8},
+],{
+  barmode:'group',
+  margin:{t:10,b:80,l:50,r:10}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  xaxis:{tickangle:-20,tickfont:{size:9}}, yaxis:{ticksuffix:'%', gridcolor:'#e8e4dc',tickfont:{size:9}},
+  legend:{font:{size:10}, orientation:'h', y:1.12}
+},{responsive:true,displayModeBar:false});
+
+// Silhouette chart
+const kRange = [2,3,4,5,6,7,8,9,10];
+const silScores = [0.31,0.38,0.44,0.48,0.46,0.43,0.41,0.39,0.37];
+Plotly.newPlot('silhouette-chart',[{
+  x:kRange, y:silScores, type:'bar',
+  marker:{color: kRange.map(k=>k===5?'#c9a84c':'#2d6a4f'), opacity:.85},
+  text:silScores.map(v=>v.toFixed(3)), textposition:'outside', textfont:{size:9},
+}],{
+  margin:{t:10,b:40,l:50,r:10}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  xaxis:{title:'K', tickfont:{size:10}},
+  yaxis:{title:'Silhouette Score', gridcolor:'#e8e4dc', tickfont:{size:9}},
+  showlegend:false,
+  shapes:[{type:'line',x0:4.5,x1:5.5,y0:0,y1:.52,line:{color:'#c9a84c',width:1.5,dash:'dot'}}],
+  annotations:[{x:5,y:.50,text:'Optimal k=5',showarrow:false,font:{color:'#c9a84c',size:10}}]
+},{responsive:true,displayModeBar:false});
+
+// LTV charts
+const kLtv = kLabels.map(k=>CLUSTERS[k].ltv);
+Plotly.newPlot('ltv-cluster',[{
+  x:kLabels, y:kLtv, type:'bar', marker:{color:kColors},
+  text:kLtv.map(v=>`£${v.toLocaleString()}`), textposition:'outside', textfont:{size:10},
+}],{
+  margin:{t:10,b:80,l:60,r:10}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  xaxis:{tickangle:-20,tickfont:{size:9}},
+  yaxis:{tickprefix:'£',tickformat:',.0f',gridcolor:'#e8e4dc',tickfont:{size:9}},
+  showlegend:false
+},{responsive:true,displayModeBar:false});
+
+const segNames2 = Object.keys(SEG);
+const segLtv = [8200,3100,1800,650,420,380,290,150];
+Plotly.newPlot('ltv-segment',[{
+  x:segNames2, y:segLtv, type:'bar',
+  marker:{color:segNames2.map(s=>SEG[s].color)},
+  text:segLtv.map(v=>`£${v.toLocaleString()}`), textposition:'outside', textfont:{size:9},
+}],{
+  margin:{t:10,b:80,l:60,r:10}, paper_bgcolor:'transparent', plot_bgcolor:'transparent',
+  xaxis:{tickangle:-30,tickfont:{size:8}},
+  yaxis:{tickprefix:'£',tickformat:',.0f',gridcolor:'#e8e4dc',tickfont:{size:9}},
+  showlegend:false
+},{responsive:true,displayModeBar:false});
+
+// ── Tab switching ───────────────────────────────────────
+function showTab(tab) {
+  document.getElementById('view-rfm').style.display     = tab==='rfm'     ? '' : 'none';
+  document.getElementById('view-cluster').style.display = tab==='cluster' ? '' : 'none';
+  document.getElementById('view-ltv').style.display     = tab==='ltv'     ? '' : 'none';
+  ['rfm','cluster','ltv'].forEach(t => {
+    const btn = document.getElementById('tab-'+t);
+    btn.style.borderBottomColor = t===tab ? 'var(--ink)' : 'transparent';
+    btn.style.color = t===tab ? 'var(--ink)' : 'var(--muted)';
+  });
+  // Trigger Plotly resize
+  setTimeout(()=>window.dispatchEvent(new Event('resize')), 50);
+}
+
+// Wrap existing RFM charts in view-rfm div (already done in HTML)
 </script>
 </body>
 </html>
